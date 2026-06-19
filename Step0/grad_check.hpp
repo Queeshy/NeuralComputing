@@ -35,6 +35,46 @@ inline double numerical_bias_grad(Node& node, const std::vector<std::vector<doub
 
 }
 inline bool run(Node& node, const std::vector<std::vector<double>>& X,
-    const std::vector<double>& y, double epsilon){
-        
-    }
+    const std::vector<double>& y, double epsilon = 5e-3, double tol = 1e-4){
+        Node::Grad analytical = node.gradient(X,y);
+        std::cout << std::fixed << std::setprecision(8);
+        std::cout << "\n--- gradient check (epsilon=" << epsilon << ", tol=" << tol << ") ---\n";
+        std::cout << std::left << std::setw(12) 
+                    << "param" << std::setw(18) << "analytical"                                                                                                                                            
+                    << std::setw(18) << "numerical"                                                                                                                                             
+                    << std::setw(14) << "rel_error"                                                                                                                                             
+                    << "status\n";                                                                                                                                                              
+        std::cout << std::string(70, '-') << "\n";
+        bool all_pass = true;
+        for (std::size_t j = 0; j < node.vec.size(); ++j) {                                                                                                                                   
+              double num = numerical_weight_grad(node, X, y, epsilon, j);
+              double rel = relative_error(analytical.w[j], num);                                                                                                                                
+              bool ok = rel < tol;                                                                                                                                                              
+              if (!ok) all_pass = false;                                                                                                                                                        
+                                                                                                                                                                                                
+              std::cout << std::left                                                                                                                                                            
+                        << std::setw(12) << ("w[" + std::to_string(j) + "]")                                                                                                                    
+                        << std::setw(18) << analytical.w[j]                                                                                                                                     
+                        << std::setw(18) << num                                                                                                                                                 
+                        << std::setw(14) << rel                                                                                                                                                 
+                        << (ok ? "OK" : "FAIL") << "\n";                                                                                                                                        
+        }                                                                                                                                                                                     
+                                                                                                                                                                                                 
+        {                                                                                                                                                                                     
+            double num = numerical_bias_grad(node, X, y, epsilon);                                                                                                                                
+            double rel = relative_error(analytical.b, num);                                                                                                                                   
+            bool ok = rel < tol;                                                                                                                                                              
+            if (!ok) all_pass = false;                                                                                                                                                        
+                                                                                                                                                                                                 
+            std::cout << std::left                                                                                                                                                            
+                    << std::setw(12) << "b"                                                                                                                                                 
+                    << std::setw(18) << analytical.b                                                                                                                                        
+                    << std::setw(18) << num                                                                                                                                                 
+                    << std::setw(14) << rel                                                                                                                                                 
+                    << (ok ? "OK" : "FAIL") << "\n";                                                                                                                                        
+        }                                                                                                                                                                                     
+                                                                                                                                                                                               
+        std::cout << std::string(70, '-') << "\n";                                                                                                                                            
+        std::cout << "Result: " << (all_pass ? "PASS" : "FAIL") << "\n\n";                                                                                                                    
+        return all_pass;   
+}

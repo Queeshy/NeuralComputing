@@ -5,6 +5,7 @@
 #include <cmath>
 #include <algorithm>
 #include "logistic_regression.hpp"
+#include "grad_check.hpp"
 
 
 struct Dataset{
@@ -35,6 +36,7 @@ int main(){
     Node n2(blobs.X[0].size(), rng);
     train(n2, blobs, 0.1, 300);
     std::cout << "final accuracy " << accuracy(n2, blobs) * 100 << "%\n\n";
+    run(n2, blobs.X, blobs.y);
 
     std::cout << "=== Toy 3: XOR, NOT linearly separable (2D, 4 samples) ===\n";
     Dataset xr = make_xor();
