@@ -17,7 +17,7 @@ struct Node {
       const double scale = 1.0 / std::sqrt(static_cast<double>(n));
       std::normal_distribution<double> dist(0.0, scale);
       for (double& w : vec) w = dist(rng);
-  }
+    }
 
     double forward(const std::vector<double>& x) const {
         return sigmoid(dot(x, vec) + b);

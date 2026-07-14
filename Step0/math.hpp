@@ -7,7 +7,7 @@
 inline double sigmoid(double x){
     return (1.0/(1.0+std::exp(-x)));
 }
-inline float dot(const std::vector<double>& a, const std::vector<double>& b){
+inline double dot(const std::vector<double>& a, const std::vector<double>& b){
     if (a.size() != b.size()){
         
         throw std::invalid_argument("Vectors must have same size");
