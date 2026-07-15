@@ -1,7 +1,0 @@
-# Python virtual environment
-.venv/
-
-# Byte-compiled / caches
-__pycache__/
-*.py[cod]
-.pytest_cache/

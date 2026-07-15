@@ -118,4 +118,13 @@ struct Layer{
 
 
     }
+    Matrix& update(double lr){
+        scale_(grad_weight, lr);
+        scale_(grad_bias, lr);
+
+        element_wise_subtract_(weight, grad_weight);
+        element_wise_subtract_(bias, grad_bias);
+
+        return weight;
+    }
 };
