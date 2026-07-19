@@ -3,11 +3,8 @@
 #include <vector>
 #include <random>
 #include <cmath>
-#include <cctype>
 #include <algorithm>
 #include <string>
-#include <sstream>
-#include <fstream>
 #include <stdexcept>
 #include "logistic_regression.hpp"
 #include "grad_check.hpp"
@@ -19,62 +16,16 @@ struct Dataset{
 };
 
 // Training configuration. Populated from CLI flags (see parse_args / print_usage).
-// The dataset is always a file: --data is required, everything else defaults.
+// The dataset is one of the built-ins: --dataset is required, everything else defaults.
 struct Config {
-    std::string data_path;         // CSV to train on (required in the normal path)
+    std::string  dataset;          // one of "tiny", "blobs", "xor" (required)
     double       lr     = 0.5;
     int          epochs = 500;
     unsigned int seed   = 42;
     bool         demo   = false;   // --demo: run the built-in teaching demo instead
 };
 
-// --- small parsing helpers, defined up top so everything below can use them ---
-
-// Trim leading/trailing ASCII whitespace.
-static std::string trim(const std::string& s) {
-    std::size_t a = 0, b = s.size();
-    while (a < b && std::isspace(static_cast<unsigned char>(s[a])))   ++a;
-    while (b > a && std::isspace(static_cast<unsigned char>(s[b - 1]))) --b;
-    return s.substr(a, b - a);
-}
-
-// Parse a whole token as a double. Returns false unless every non-space
-// character was consumed (so "1.2x" and "" are rejected, not silently truncated).
-static bool parse_double(const std::string& s, double& out) {
-    if (s.empty()) return false;
-    try {
-        std::size_t pos = 0;
-        out = std::stod(s, &pos);
-        while (pos < s.size() && std::isspace(static_cast<unsigned char>(s[pos]))) ++pos;
-        return pos == s.size();
-    } catch (...) {
-        return false;
-    }
-}
-
-// Split a line on commas. A trailing empty field is dropped by getline; an
-// interior empty field (e.g. "1,,3") is kept and later fails numeric parsing.
-static std::vector<std::string> split_csv(const std::string& line) {
-    std::vector<std::string> out;
-    std::stringstream ss(line);
-    std::string field;
-    while (std::getline(ss, field, ',')) out.push_back(field);
-    return out;
-}
-
-// Escape a string for embedding in the RESULT JSON line.
-static std::string json_escape(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 2);
-    for (char c : s) {
-        if (c == '"' || c == '\\') out.push_back('\\');
-        out.push_back(c);
-    }
-    return out;
-}
-
 // --- forward declarations: main reads as the summary, details below ---
-Dataset load_csv(const std::string& path, bool& ok);
 Dataset make_blobs(std::size_t n_samples, std::size_t n_dims, std::mt19937& rng);
 Dataset make_xor();
 Dataset make_tiny();
@@ -88,10 +39,10 @@ int     run_configured(const Config& cfg);
 void    run_demo();
 
 // Two modes:
-//   nn --data <path>   -> one configured training run on a CSV file, ending in a
-//                         machine-readable RESULT line the training service parses.
-//   nn --demo          -> the original three-toy demo (a teaching artifact).
-// A missing --data (with no --demo) is an error: the service always supplies a file.
+//   nn --dataset <name> -> one configured training run on a built-in dataset, ending
+//                          in a machine-readable RESULT line the training service parses.
+//   nn --demo           -> the original three-toy demo (a teaching artifact).
+// A missing --dataset (with no --demo) is an error: there is no sensible default.
 int main(int argc, char** argv){
     bool ok = true, help = false;
     Config cfg;
@@ -106,8 +57,8 @@ int main(int argc, char** argv){
 
     if (cfg.demo) { run_demo(); return 0; }
 
-    if (cfg.data_path.empty()) {
-        std::cerr << "error: no dataset provided; --data <path> is required\n\n";
+    if (cfg.dataset.empty()) {
+        std::cerr << "error: no dataset provided; --dataset <name> is required\n\n";
         print_usage();
         return 2;
     }
@@ -116,27 +67,27 @@ int main(int argc, char** argv){
 
 void print_usage() {
     std::cout <<
-        "Usage: nn --data <path> [options]\n"
+        "Usage: nn --dataset <name> [options]\n"
         "       nn --demo\n"
         "       nn --help\n"
         "\n"
-        "  Trains a single logistic-regression neuron on a CSV dataset and prints a\n"
-        "  machine-readable RESULT line for the training service to parse.\n"
+        "  Trains a single logistic-regression neuron on one of the built-in datasets\n"
+        "  and prints a machine-readable RESULT line for the training service to parse.\n"
         "\n"
-        "  --data is required. The CSV has one sample per row, comma-separated, with\n"
-        "  the target label (0 or 1) in the LAST column; the remaining columns are\n"
-        "  features. A leading non-numeric header row and blank lines are ignored.\n"
+        "Datasets (--dataset, required):\n"
+        "  tiny             2D, 3 samples, linearly separable\n"
+        "  blobs            4D, 200 samples, linearly separable\n"
+        "  xor              2D, 4 samples, NOT linearly separable\n"
         "\n"
         "Options:\n"
-        "  --data <path>    CSV dataset to train on            (required)\n"
         "  --lr <float>     learning rate                      (default: 0.5)\n"
         "  --epochs <int>   training epochs                    (default: 500)\n"
         "  --seed <int>     RNG seed for weight init           (default: 42)\n"
-        "  --demo           run the built-in three-toy demo    (needs no file)\n"
+        "  --demo           run the built-in three-toy demo\n"
         "  -h, --help       show this help\n"
         "\n"
         "Example:\n"
-        "  nn --data data.csv --lr 0.1 --epochs 300 --seed 7\n";
+        "  nn --dataset blobs --lr 0.1 --epochs 300 --seed 7\n";
 }
 
 // Minimal hand-rolled parser for `--key value` flags. Conversion failures
@@ -156,7 +107,7 @@ Config parse_args(int argc, char** argv, bool& ok, bool& help) {
             return argv[++i];
         };
 
-        if      (a == "--data")   cfg.data_path = value(a);
+        if      (a == "--dataset") cfg.dataset = value(a);
         else if (a == "--lr")     cfg.lr     = std::stod(value(a));
         else if (a == "--epochs") cfg.epochs = std::stoi(value(a));
         else if (a == "--seed")   cfg.seed   = static_cast<unsigned>(std::stoul(value(a)));
@@ -165,90 +116,7 @@ Config parse_args(int argc, char** argv, bool& ok, bool& help) {
     return cfg;
 }
 
-// Read a CSV: one sample per row, comma-separated, label in the last column.
-// On any problem it prints a specific error (with the offending line number)
-// to stderr, sets ok=false, and returns an empty Dataset.
-Dataset load_csv(const std::string& path, bool& ok) {
-    ok = false;
-    std::ifstream in(path);
-    if (!in) {
-        std::cerr << "error: cannot open data file: " << path << "\n";
-        return {};
-    }
-
-    Dataset d;
-    std::string raw;
-    std::size_t line_no = 0;
-    std::size_t n_features = 0;
-    bool header_consumed = false;   // a header may only be the first content line
-
-    while (std::getline(in, raw)) {
-        ++line_no;
-        if (!raw.empty() && raw.back() == '\r') raw.pop_back();  // tolerate CRLF
-        std::string line = trim(raw);
-        if (line.empty()) continue;                              // skip blank lines
-
-        std::vector<std::string> fields = split_csv(line);
-        std::vector<double> vals;
-        vals.reserve(fields.size());
-        std::size_t numeric_count = 0;
-        bool all_numeric = true;
-        for (const std::string& f : fields) {
-            double v = 0.0;
-            if (parse_double(trim(f), v)) ++numeric_count;
-            else                          all_numeric = false;
-            vals.push_back(v);   // placeholder 0.0 for a bad field; used only if all_numeric
-        }
-
-        if (!all_numeric) {
-            // A whole row of non-numeric fields on the first content line is a
-            // column-name header -> skip once. Anything else (a header mid-file,
-            // or a row that is only partly non-numeric like "1,,3") is malformed.
-            if (numeric_count == 0 && !header_consumed) {
-                header_consumed = true;
-                continue;
-            }
-            std::cerr << "error: non-numeric value on line " << line_no
-                      << " of " << path << "\n";
-            return {};
-        }
-        header_consumed = true;
-
-        if (vals.size() < 2) {
-            std::cerr << "error: line " << line_no << " has " << vals.size()
-                      << " column(s); need at least 2 (features + label)\n";
-            return {};
-        }
-
-        if (d.X.empty()) {
-            n_features = vals.size() - 1;
-        } else if (vals.size() - 1 != n_features) {
-            std::cerr << "error: line " << line_no << " has " << (vals.size() - 1)
-                      << " feature(s); expected " << n_features << "\n";
-            return {};
-        }
-
-        const double label = vals.back();
-        if (label != 0.0 && label != 1.0) {
-            std::cerr << "error: label on line " << line_no << " is " << label
-                      << "; expected 0 or 1 (is the label in the last column?)\n";
-            return {};
-        }
-
-        vals.pop_back();
-        d.X.push_back(std::move(vals));
-        d.y.push_back(label);
-    }
-
-    if (d.X.empty()) {
-        std::cerr << "error: no data rows in " << path << "\n";
-        return {};
-    }
-    ok = true;
-    return d;
-}
-
-// One configured training run on a CSV file. Emits human-readable progress,
+// One configured training run on a built-in dataset. Emits human-readable progress,
 // then a single `RESULT {...}` JSON line for the service to parse. Returns a
 // process exit code (0 = ok, 2 = bad input) so the caller can mark jobs failed.
 int run_configured(const Config& cfg) {
@@ -257,13 +125,19 @@ int run_configured(const Config& cfg) {
         return 2;
     }
 
-    bool ok = true;
-    Dataset d = load_csv(cfg.data_path, ok);
-    if (!ok) return 2;   // load_csv has already explained why
-
     std::mt19937 rng(cfg.seed);
 
-    std::cout << "=== training: data=" << cfg.data_path
+    Dataset d;
+    if      (cfg.dataset == "tiny")  d = make_tiny();
+    else if (cfg.dataset == "blobs") d = make_blobs(200, 4, rng);
+    else if (cfg.dataset == "xor")   d = make_xor();
+    else {
+        std::cerr << "error: unknown dataset: " << cfg.dataset
+                  << "; expected one of tiny, blobs, xor\n";
+        return 2;
+    }
+
+    std::cout << "=== training: dataset=" << cfg.dataset
               << " lr=" << cfg.lr << " epochs=" << cfg.epochs
               << " samples=" << d.X.size() << " features=" << d.X[0].size()
               << " seed=" << cfg.seed << " ===\n";
@@ -284,7 +158,7 @@ int run_configured(const Config& cfg) {
     const bool acc_ok  = std::isfinite(final_acc);
     std::cout << std::defaultfloat << std::setprecision(8);  // undo train()'s fixed/4
     std::cout << "RESULT {"
-              << "\"data\":\"" << json_escape(cfg.data_path) << "\","
+              << "\"dataset\":\"" << cfg.dataset << "\","
               << "\"learning_rate\":" << cfg.lr << ","
               << "\"epochs\":" << cfg.epochs << ","
               << "\"samples\":" << d.X.size() << ","
