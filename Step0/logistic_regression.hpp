@@ -67,7 +67,7 @@ struct Node {
         }
         bias_gradient *= invN;
 
-    return Grad{weight_gradients, bias_gradient};
+        return Grad{weight_gradients, bias_gradient};
     }
     void update(const Grad& g, double lr){
         if (g.w.size() != vec.size())

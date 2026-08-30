@@ -114,3 +114,51 @@ inline Matrix cross_entropy_loss_grad(const Matrix &pred, const Matrix &truth){
     scale_(grad, 1.0 / static_cast<double>(pred.rows)); // IN-PLACE: on our own buffer
     return grad;
 }
+
+// ----------------------------------------------------------------------------
+// Fused softmax + cross-entropy, for an output layer that hands back RAW LOGITS
+// (activation LINEAR -- the shape the MLP is built to use). cross_entropy_loss
+// and cross_entropy_loss_grad ABOVE both assume their `pred` argument is already
+// a probability distribution: the loss takes log(pred), and the grad returns the
+// fused (pred - truth)/N. Feeding raw logits to either is a silent bug.
+//
+// These two wrappers apply the softmax first, so they take logits and are a
+// MATCHED pair: softmax_cross_entropy_loss_grad(z, y) really is d/dz of
+// softmax_cross_entropy_loss(z, y). That is exactly what a numerical gradient
+// check needs (see grad_check.hpp) when the layer under test is LINEAR.
+inline double softmax_cross_entropy_loss(const Matrix& logits, const Matrix& truth){
+    Matrix probs = logits;   // copy: softmax mutates in place
+    softmax(probs);
+    return cross_entropy_loss(probs, truth);
+}
+inline Matrix softmax_cross_entropy_loss_grad(const Matrix& logits, const Matrix& truth){
+    Matrix probs = logits;
+    softmax(probs);
+    return cross_entropy_loss_grad(probs, truth);
+}
+
+// Mean squared error, batch-averaged by rows (like the CE losses). Its gradient
+// w.r.t. the prediction a is dL/da = 2(a - truth)/N -- a DIRECT dL/da, with no
+// fused activation term. That makes (mse_loss, mse_loss_grad) a valid pair for a
+// numerical gradient check on a NONLINEAR layer (tanh/relu/sigmoid), which
+// exercises the activation-derivative + hadamard path that softmax+CE's LINEAR
+// output layer never touches.
+inline double mse_loss(const Matrix &pred, const Matrix &truth){
+    if (pred.rows != truth.rows || pred.columns != truth.columns){
+        throw std::invalid_argument("Prediction and truth matrices do not have the same dimensions");
+    }
+    double sum = 0.0;
+    for (std::size_t i = 0; i < pred.row_values.size(); ++i){
+        const double diff = pred.row_values[i] - truth.row_values[i];
+        sum += diff * diff;
+    }
+    return sum / static_cast<double>(pred.rows);
+}
+inline Matrix mse_loss_grad(const Matrix &pred, const Matrix &truth){
+    if (pred.rows != truth.rows || pred.columns != truth.columns){
+        throw std::invalid_argument("Prediction and truth matrices do not have the same dimensions");
+    }
+    Matrix grad = element_wise_subtract(pred, truth);              // (a - truth)
+    scale_(grad, 2.0 / static_cast<double>(pred.rows));           // 2(a - truth)/N
+    return grad;
+}

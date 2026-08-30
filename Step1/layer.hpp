@@ -6,6 +6,7 @@
 #include "matrix.hpp"
 #include <random>
 #include "math.hpp"
+#include <iostream>
 
 enum Activation{
     TANH,
@@ -112,7 +113,7 @@ struct Layer{
         //finally dL/dX - this is just dL_dz x dz_dX. dz_dX is W^T. 
 
         
-        return matmul(temp, transpose(cache_input));
+        return matmul(temp, transpose(weight));
     
         
 

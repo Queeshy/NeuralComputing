@@ -69,6 +69,9 @@ inline void matmul(const Matrix& A, const Matrix& B, Matrix& out) {
     if (A.columns != B.rows){
         throw std::invalid_argument("Columns of A must be equal to the rows of B");
     }
+    if (out.rows != A.rows || out.columns != B.columns){
+        throw std::invalid_argument("Output buffer is wrong shape");
+    }
     const int m = A.rows;        // C is m x p
     const int n = A.columns;     // shared dimension (== B.rows)
     const int p = B.columns;
